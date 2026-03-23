@@ -39,6 +39,7 @@ let conn: Connection | null = null;
 let ch: Channel | null = null;
 let config: PluginConfig;
 let pendingMessages: Map<string, BusMessage[]> = new Map(); // agentId → msgs
+let ackedMessages: Set<string> = new Set(); // msg IDs that have been ack'd
 
 const PRIORITY_MAP: Record<string, number> = { P0: 4, P1: 3, P2: 2, P3: 1 };
 const DLX_EXCHANGE = "oc.deadletter";
@@ -131,6 +132,19 @@ export default definePluginEntry({
     ensureConnection().catch((err) => {
       console.error("[rabbitmq-comm] Failed to connect:", err.message);
     });
+
+    // Graceful shutdown
+    const shutdown = async () => {
+      console.log("[rabbitmq-comm] Shutting down...");
+      try {
+        if (ch) await ch.close();
+        if (conn) await conn.close();
+      } catch { /* ignore close errors */ }
+      ch = null;
+      conn = null;
+    };
+    process.on("SIGINT", shutdown);
+    process.on("SIGTERM", shutdown);
 
     // ── Tool: bus_send ────────────────────────────────────────────
     api.registerTool({
@@ -278,11 +292,8 @@ Usage: bus_read()  or  bus_read({ limit: 5, from: "cheng" })`,
         const limit = params.limit ?? 10;
         const result = msgs.slice(0, limit);
 
-        // Remove read messages from pending
-        const remaining = (pendingMessages.get(callerAgent) ?? []).filter(
-          (m) => !result.includes(m),
-        );
-        pendingMessages.set(callerAgent, remaining);
+        // Don't remove — messages stay in pending until bus_ack
+        // Mark as "read" but keep them
 
         return {
           content: [
@@ -292,6 +303,7 @@ Usage: bus_read()  or  bus_read({ limit: 5, from: "cheng" })`,
                 ok: true,
                 count: result.length,
                 messages: result,
+                hint: "Use bus_ack(msg_id, status) to acknowledge and remove processed messages.",
               }),
             },
           ],
@@ -337,10 +349,18 @@ Usage: bus_ack({ msg_id: "msg_cheng_...", status: "completed", result: "done" })
           context?.agentId ?? config.agents?.[0] ?? "unknown";
         const status = params.status ?? "completed";
 
-        // Send ack as a response message back to the original sender
-        // Parse the sender from msg_id format: msg_{agent}_{ts}_{rand}
-        const parts = params.msg_id.split("_");
-        const originalSender = parts.length >= 2 ? parts[1] : "unknown";
+        // Find original message in pending to get the real sender
+        // (don't parse msg_id — agent IDs can contain underscores)
+        const myMsgs = pendingMessages.get(callerAgent) ?? [];
+        const originalMsg = myMsgs.find((m) => m.id === params.msg_id);
+        const originalSender = originalMsg?.from ?? "unknown";
+
+        // Remove the ack'd message from pending
+        if (originalMsg) {
+          const remaining = myMsgs.filter((m) => m.id !== params.msg_id);
+          pendingMessages.set(callerAgent, remaining);
+        }
+        ackedMessages.add(params.msg_id);
 
         const ackMsg: BusMessage = {
           id: generateId(callerAgent),
@@ -478,6 +498,23 @@ Usage: bus_status()`,
             agents: config.agents,
             queueDepths,
           });
+        },
+      });
+
+      // Read pending messages for a specific agent (external polling)
+      api.registerHttpRoute({
+        method: "GET",
+        path: "/comm/read/:agent",
+        handler: async (req, res) => {
+          const authHeader = req.headers.authorization;
+          const expectedToken = config.externalApi?.bearerToken;
+          if (expectedToken && authHeader !== `Bearer ${expectedToken}`) {
+            res.status(401).json({ error: "Unauthorized" });
+            return;
+          }
+          const agentId = (req as any).params?.agent;
+          const msgs = pendingMessages.get(agentId) ?? [];
+          res.json({ ok: true, count: msgs.length, messages: msgs });
         },
       });
     }
