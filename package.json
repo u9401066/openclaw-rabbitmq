@@ -1,0 +1,31 @@
+{
+  "name": "@openclaw-community/rabbitmq-comm",
+  "version": "0.1.0",
+  "description": "RabbitMQ-based agent-to-agent communication for OpenClaw. Reliable async messaging across agents, gateways, and external systems.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Eric & 星澄 (Hsing-Cheng)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/u9401066/openclaw-rabbitmq"
+  },
+  "keywords": [
+    "openclaw",
+    "plugin",
+    "rabbitmq",
+    "agent-to-agent",
+    "multi-agent",
+    "message-bus",
+    "a2a"
+  ],
+  "openclaw": {
+    "extensions": ["./index.ts"]
+  },
+  "dependencies": {
+    "amqplib": "^0.10.4"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.5",
+    "typescript": "^5.6.0"
+  }
+}

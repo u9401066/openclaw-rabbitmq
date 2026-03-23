@@ -1,0 +1,66 @@
+{
+  "id": "rabbitmq-comm",
+  "name": "RabbitMQ Agent Communication",
+  "description": "Reliable async messaging between OpenClaw agents via RabbitMQ. Supports cross-gateway, priority routing, dead-letter, and external webhooks.",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "enabled": {
+        "type": "boolean",
+        "default": true
+      },
+      "brokerUrl": {
+        "type": "string",
+        "default": "amqp://localhost:5672",
+        "description": "RabbitMQ connection URL"
+      },
+      "gatewayId": {
+        "type": "string",
+        "description": "Unique identifier for this gateway (e.g. gw-hospital, gw-home)"
+      },
+      "agents": {
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "Agent IDs managed by this gateway"
+      },
+      "exchangeName": {
+        "type": "string",
+        "default": "oc.direct",
+        "description": "RabbitMQ exchange name"
+      },
+      "messageTtl": {
+        "type": "number",
+        "default": 86400000,
+        "description": "Message TTL in ms (default 24h)"
+      },
+      "maxRetries": {
+        "type": "number",
+        "default": 3,
+        "description": "Max retry attempts before dead-letter"
+      },
+      "externalApi": {
+        "type": "object",
+        "properties": {
+          "enabled": { "type": "boolean", "default": false },
+          "bearerToken": { "type": "string" }
+        }
+      }
+    },
+    "required": ["gatewayId"]
+  },
+  "uiHints": {
+    "brokerUrl": {
+      "label": "RabbitMQ URL",
+      "help": "AMQP connection string (e.g. amqp://user:pass@host:5672)"
+    },
+    "gatewayId": {
+      "label": "Gateway ID",
+      "help": "Unique name for this gateway instance"
+    },
+    "agents": {
+      "label": "Managed Agents",
+      "help": "Agent IDs this gateway manages (auto-creates queues)"
+    }
+  }
+}
